@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Resolve Media Bridge
+Comment=Convert videos and import them into DaVinci Resolve
+Exec=resolve-media-bridge
+Icon=resolve-media-bridge
+Categories=AudioVideo;Video;
+Terminal=false

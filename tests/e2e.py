@@ -68,6 +68,11 @@ subprocess.run(ff + ["-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30", "-f
     str(src / "vertical video.mp4")], check=True)
 subprocess.run(ff + ["-f", "lavfi", "-i", "testsrc2=size=1279x719:rate=30000/1001", "-t", "2",
     "-c:v", "libx264", "-pix_fmt", "yuv444p", str(src / "clip.mkv")], check=True)
+# phone recordings: M4A with cover-less AAC, MP3, Opus, and an audio-only MP4
+for name, codec in [("memo.m4a", "aac"), ("song.mp3", "libmp3lame"),
+                    ("voice.opus", "libopus"), ("audio only.mp4", "aac")]:
+    subprocess.run(ff + ["-f", "lavfi", "-i", "sine=sample_rate=44100", "-t", "2",
+                         "-c:a", codec, str(src / name)], check=True)
 (src / "broken.mp4").write_bytes(b"not a video")
 
 thread = threading.Thread(target=lua_thread, daemon=True)
@@ -90,24 +95,24 @@ statuses = lambda: [j["status"] for j in w.store.rows()]
 assert pump(lambda: w.project.count() == 2), "project list"
 w.project.setCurrentText("My project")
 w.add([str(p) for p in sorted(src.iterdir())])
-assert pump(lambda: sorted(statuses()) == ["error", "waiting", "waiting"]), statuses()
+assert pump(lambda: sorted(statuses()) == ["error"] + ["waiting"] * 6), statuses()
 assert not state["imported"], "must not import into another project"
 w.grab().save(str(home / "screenshot.png"))
 state["current"] = "My project"
-assert pump(lambda: sorted(statuses()) == ["done", "done", "error"]), statuses()
-assert len(state["imported"]) == 2
+assert pump(lambda: sorted(statuses()) == ["done"] * 6 + ["error"]), statuses()
+assert len(state["imported"]) == 6
 for _, p in state["imported"]:
     print(Path(p).name, subprocess.run(["ffprobe", "-v", "error", "-show_entries",
         "stream=codec_name,profile,width,height,r_frame_rate", "-of", "compact=p=0", p],
         capture_output=True, text=True).stdout)
 assert not list(rmb.MEDIA.glob("*.part"))
 # same video in a second project: no new conversion
-before = len(list(rmb.MEDIA.glob("*.mov")))
+before = len(list(rmb.MEDIA.glob("*.*")))
 w.project.setCurrentText("Other")
 state["current"] = "Other"
-w.add([str(src / "clip.mkv")])
-assert pump(lambda: statuses().count("done") == 3), statuses()
-assert len(list(rmb.MEDIA.glob("*.mov"))) == before
+w.add([str(src / "clip.mkv"), str(src / "audio only.mp4")])
+assert pump(lambda: statuses().count("done") == 8), statuses()
+assert len(list(rmb.MEDIA.glob("*.*"))) == before
 state["stop"] = True
 for code in rmb.LANGUAGES:
     w.language.setCurrentIndex(w.language.findData(code))

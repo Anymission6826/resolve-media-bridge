@@ -2,13 +2,14 @@
 
 [English](README.md) · Čeština
 
-DaVinci Resolve Free na Linuxu neumí dekódovat H.264, H.265 ani AAC. Resolve Media Bridge převede videa do DNxHR se zvukem PCM a naimportuje je do projektu, který vybereš.
+DaVinci Resolve Free na Linuxu neumí dekódovat H.264, H.265 ani AAC. Resolve Media Bridge převede videa do DNxHR a zvukové soubory do WAV a naimportuje je do projektu, který vybereš.
 
 ![Snímek obrazovky](docs/screenshot.png)
 
 ## Co umí
 
-- Přetáhneš videa, vybereš projekt a je hotovo
+- Přetáhneš videa nebo zvuk, vybereš projekt a je hotovo
+- Zvuk (M4A, AAC, MP3, FLAC, Ogg, Opus, WMA, AMR, WAV a další) převede na WAV 48 kHz 24 bit; u zvukových souborů s více stopami zachová jen první
 - DNxHR LB (výchozí), SQ, HQ a HQX 10bit
 - Proměnnou snímkovou frekvenci převede na konstantní a zachová všechny zvukové stopy
 - Jeden převedený soubor sdílí více projektů
@@ -21,6 +22,10 @@ DaVinci Resolve Free na Linuxu neumí dekódovat H.264, H.265 ani AAC. Resolve M
 - Linux, vyvíjeno pro Fedoru
 - DaVinci Resolve (Free). Potřebné skriptovací funkce jsou ověřené na verzi 21.2.2
 - Python 3, PySide6, FFmpeg s dekodéry H.264 a H.265
+
+## AppImage
+
+Stáhni AppImage ze stránky Releases, spusť `chmod +x Resolve_Media_Bridge-x86_64.AppImage` a soubor otevři. FFmpeg v něm není, nainstaluj ho z RPM Fusion podle návodu níže.
 
 ## Instalace a spuštění
 
@@ -38,7 +43,7 @@ python3 resolve_media_bridge.py
 
 1. Spusť aplikaci. Sama nainstaluje Lua skript do složky `Fusion/Scripts/Utility`.
 2. V Resolve otevři projekt a spusť **Workspace → Scripts → Resolve Media Bridge**. Stačí jednou po každém startu Resolve. Pokud položka chybí, Resolve restartuj.
-3. V aplikaci vyber projekt a přetáhni do okna videa.
+3. V aplikaci vyber projekt a přetáhni do okna soubory.
 
 Pokud vybraný projekt není v Resolve otevřený, soubor počká a naimportuje se po jeho otevření. Aplikace projekty sama nepřepíná.
 

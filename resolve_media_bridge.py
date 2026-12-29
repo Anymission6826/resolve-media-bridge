@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resolve Media Bridge: convert videos to DNxHR and import them into DaVinci Resolve Free."""
+"""Resolve Media Bridge: convert video to DNxHR and audio to WAV, then import into DaVinci Resolve Free."""
 import hashlib
 import json
 import os
@@ -24,7 +24,10 @@ DATA = HOME / ".local/share/resolve-media-bridge"
 BRIDGE = DATA / "bridge"
 MEDIA = HOME / "Videos/Resolve Media Bridge"
 SCRIPT = HOME / ".local/share/DaVinciResolve/Fusion/Scripts/Utility/Resolve Media Bridge.lua"
-EXTENSIONS = {".mp4", ".mov", ".mkv", ".m4v", ".mts", ".m2ts", ".avi", ".webm"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".m4v", ".mts", ".m2ts", ".avi", ".webm", ".3gp"}
+AUDIO_EXTENSIONS = {".m4a", ".m4b", ".aac", ".mp3", ".wav", ".flac", ".ogg", ".oga",
+                    ".opus", ".wma", ".amr", ".3ga", ".aif", ".aiff", ".caf", ".mka"}
+EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 
 # Bits per pixel derived from DNxHR data rates (for size estimates).
 PROFILES = {
@@ -189,12 +192,25 @@ def target_fps(stream):
     return real
 
 
-def video_info(probe):
+def media_info(probe):
+    """(video stream or None, audio stream or None, duration, frame rate)."""
     data = json.loads(probe)
-    video = next(s for s in data["streams"] if s["codec_type"] == "video"
-                 and not s.get("disposition", {}).get("attached_pic"))
-    duration = float(data["format"].get("duration") or video.get("duration") or 0)
-    return video, duration, target_fps(video)
+    streams = data["streams"]
+    video = next((s for s in streams if s["codec_type"] == "video"
+                  and not s.get("disposition", {}).get("attached_pic")), None)
+    audio = next((s for s in streams if s["codec_type"] == "audio"), None)
+    main = video or audio
+    if not main:
+        raise ValueError("no video or audio stream")
+    duration = float(data["format"].get("duration") or main.get("duration") or 0)
+    return video, audio, duration, target_fps(video) if video else None
+
+
+def audio_args(source, part):
+    return ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
+            "-y", "-i", str(source), "-map", "0:a:0",
+            "-c:a", "pcm_s24le", "-ar", "48000",
+            "-rf64", "auto", "-f", "wav", str(part)]
 
 
 def ffmpeg_args(source, part, video, fps, profile):
@@ -230,7 +246,8 @@ class Store:
         stat = source.stat()
         key = f"{source}|{stat.st_size}|{stat.st_mtime_ns}|{profile}"
         digest = hashlib.sha1(key.encode()).hexdigest()[:10]
-        output = MEDIA / f"{source.stem}_{digest}.mov"
+        suffix = ".wav" if source.suffix.lower() in AUDIO_EXTENSIONS else ".mov"
+        output = MEDIA / f"{source.stem}_{digest}{suffix}"
         if self.rows("output=? and project=? and status in "
                      "('queued','converting','waiting')", (str(output), project)):
             return
@@ -418,26 +435,39 @@ class Window(QWidget):
         try:
             if code:
                 raise ValueError(self.errors.decode(errors="replace"))
-            video, self.duration, fps = video_info(
+            video, audio, self.duration, fps = media_info(
                 bytes(process.readAllStandardOutput()))
-        except (ValueError, KeyError, StopIteration) as error:
+        except (ValueError, KeyError) as error:
             return self.fail("e_unreadable", detail=str(error)[-500:])
-        bpp = PROFILES[self.job["profile"]][2]
-        estimate = (video["width"] * video["height"] * fraction(fps) * bpp / 8
-                    * self.duration)
+        if not video:
+            output = Path(self.job["output"]).with_suffix(".wav")
+            self.job["output"] = str(output)
+            self.store.update(self.job["id"], output=str(output))
+            if output.exists():  # audio-only MP4 converted for another project
+                self.store.update(self.job["id"], status="waiting", message="")
+                self.process = None
+                return
+            estimate = 48000 * 3 * int(audio.get("channels") or 2) * self.duration
+        else:
+            bpp = PROFILES[self.job["profile"]][2]
+            estimate = (video["width"] * video["height"] * fraction(fps) * bpp / 8
+                        * self.duration)
         if shutil.disk_usage(MEDIA).free < estimate * 1.05 + 1e9:
             return self.fail("e_space", size=f"{estimate / 1e9:.1f}")
         self.size = f"{estimate / 1e9:.2f}"
         self.notes = []
-        if ("10" in video.get("pix_fmt", "")
+        if video and ("10" in video.get("pix_fmt", "")
                 and "10" not in PROFILES[self.job["profile"]][1]):
             self.notes.append("note_10bit")
-        if video.get("color_transfer") in ("smpte2084", "arib-std-b67"):
+        if video and video.get("color_transfer") in ("smpte2084", "arib-std-b67"):
             self.notes.append("note_hdr")
         self.progress = {}
         self.part = Path(self.job["output"]).with_suffix(".part")
-        args = ffmpeg_args(self.job["source"], self.part, video, fps,
-                           self.job["profile"])
+        if video:
+            args = ffmpeg_args(self.job["source"], self.part, video, fps,
+                               self.job["profile"])
+        else:
+            args = audio_args(self.job["source"], self.part)
         self.run("nice", ["-n", "10", "ffmpeg", *args], self.converted)
         self.process.readyReadStandardOutput.connect(self.read_progress)
 
@@ -572,7 +602,8 @@ class Window(QWidget):
             card.live = card.live and status == "converting"
             if not card.live:
                 card.detail.setText(self.describe(job))
-        used = sum(f.stat().st_size for f in MEDIA.glob("*.mov"))
+        used = sum(f.stat().st_size for pattern in ("*.mov", "*.wav")
+                   for f in MEDIA.glob(pattern))
         self.usage.setText(tr("usage", used=f"{used / 1e9:.2f}",
                               free=f"{shutil.disk_usage(MEDIA).free / 1e9:.1f}"))
 
@@ -605,8 +636,20 @@ QProgressBar::chunk { background: #6d7cff; border-radius: 3px; }
 """
 
 
+def restore_environment():
+    """A frozen build (AppImage) must not leak its libraries into system FFmpeg."""
+    if not getattr(sys, "frozen", False):
+        return
+    original = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is None:
+        os.environ.pop("LD_LIBRARY_PATH", None)
+    else:
+        os.environ["LD_LIBRARY_PATH"] = original
+
+
 def main():
     app = QApplication(sys.argv)
+    restore_environment()  # after Qt has loaded, before any child process
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
     install_script()

@@ -2,13 +2,14 @@
 
 English · [Čeština](README.cs.md)
 
-The free edition of DaVinci Resolve on Linux cannot decode H.264, H.265 or AAC. Resolve Media Bridge converts your videos to DNxHR with PCM audio and imports them into the Resolve project you choose.
+The free edition of DaVinci Resolve on Linux cannot decode H.264, H.265 or AAC. Resolve Media Bridge converts your videos to DNxHR and your audio files to WAV, then imports them into the Resolve project you choose.
 
 ![Screenshot](docs/screenshot.png)
 
 ## Features
 
-- Drag and drop videos, pick a project, done
+- Drag and drop video or audio files, pick a project, done
+- Audio (M4A, AAC, MP3, FLAC, Ogg, Opus, WMA, AMR, WAV and more) becomes 48 kHz 24-bit WAV; for audio files with several tracks only the first is kept
 - DNxHR LB (default), SQ, HQ and HQX 10-bit
 - Variable frame rate is converted to a constant one; all audio tracks are kept
 - One converted file is shared between projects
@@ -21,6 +22,10 @@ The free edition of DaVinci Resolve on Linux cannot decode H.264, H.265 or AAC. 
 - Linux, developed for Fedora
 - DaVinci Resolve (free). The scripting functions it relies on were checked on 21.2.2
 - Python 3, PySide6, FFmpeg with H.264 and H.265 decoders
+
+## AppImage
+
+Download the AppImage from the Releases page, then run `chmod +x Resolve_Media_Bridge-x86_64.AppImage` and start it. FFmpeg is not included, install it from RPM Fusion as described below.
 
 ## Install and run
 
@@ -38,7 +43,7 @@ python3 resolve_media_bridge.py
 
 1. Start the app. It installs its Lua script into Resolve's `Fusion/Scripts/Utility` folder.
 2. In Resolve, open a project and run **Workspace → Scripts → Resolve Media Bridge**. Do this once after every Resolve start. Restart Resolve if the entry is missing.
-3. In the app, choose a project and drop your videos into the window.
+3. In the app, choose a project and drop your files into the window.
 
 If the chosen project is not open in Resolve, the file waits and is imported once you open it. The app never switches projects for you.
 
